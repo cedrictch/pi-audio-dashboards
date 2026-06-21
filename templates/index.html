@@ -14,6 +14,7 @@
             align-items: center;
             min-height: 100vh;
             margin: 0;
+            padding: 20px;
         }
         .dashboard-card {
             background-color: #1f1f1f;
@@ -21,7 +22,7 @@
             border-radius: 16px;
             box-shadow: 0 8px 32px rgba(0,0,0,0.6);
             width: 100%;
-            max-width: 450px;
+            max-width: 500px;
             text-align: center;
         }
         h2 { margin-bottom: 20px; color: #FF0000; display: flex; align-items: center; justify-content: center; gap: 8px;}
@@ -74,7 +75,41 @@
             margin-top: 15px;
             font-size: 14px;
             color: #aaaaaa;
+            margin-bottom: 15px;
         }
+        .results-list {
+            text-align: left;
+            margin-top: 20px;
+            background: #151515;
+            border-radius: 8px;
+            padding: 10px;
+            display: none;
+        }
+        .results-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #FF0000;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #2f2f2f;
+            padding-bottom: 5px;
+        }
+        .result-item {
+            padding: 10px;
+            border-bottom: 1px solid #222;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+        }
+        .result-item:hover {
+            background: #2f2f2f;
+        }
+        .result-item:last-child { border-bottom: none; }
+        .track-name { flex: 1; padding-right: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .track-time { color: #666; font-size: 12px; }
     </style>
 </head>
 <body>
@@ -84,12 +119,19 @@
     
     <div class="search-box">
         <input type="text" id="manual-query" placeholder="Type artist, song, or search terms...">
-        <button onclick="sendPlayCommand()">Play</button>
+        <button onclick="executeSearch()">Search</button>
     </div>
 
     <button class="stop-btn" onclick="sendStopCommand()">⏹️ Stop Playback</button>
 
-    <hr style="border-color: #2f2f2f; margin-bottom: 20px;">
+    <div id="status-display">Ready to stream over Bluetooth...</div>
+
+    <div id="search-results-tray" class="results-list">
+        <div class="results-title">Alternative matches (Click to switch track):</div>
+        <div id="results-target"></div>
+    </div>
+
+    <hr style="border-color: #2f2f2f; margin-top: 20px; margin-bottom: 20px;">
     
     <div class="genre-grid">
         <button class="genre-btn" onclick="sendGenreCommand('Afrobeats')">🎵 Afrobeats</button>
@@ -97,45 +139,99 @@
         <button class="genre-btn" onclick="sendGenreCommand('RnB')">🎤 R&B</button>
         <button class="genre-btn" onclick="sendGenreCommand('Hip Hop')">🔥 Hip Hop</button>
     </div>
-
-    <div id="status-display">Ready to stream over Bluetooth...</div>
 </div>
 
 <script>
-function sendPlayCommand() {
+function executeSearch() {
     const query = document.getElementById('manual-query').value;
     if(!query) return alert("Please input a search term first!");
-    triggerPlayback(query, 'search');
-}
-
-function sendGenreCommand(genreName) {
-    triggerPlayback(genreName, 'genre');
-}
-
-function triggerPlayback(query, type) {
-    const status = document.getElementById('status-display');
-    status.innerText = `Crawling YouTube for "${query}"...`;
     
-    fetch('/play', {
+    const status = document.getElementById('status-display');
+    const tray = document.getElementById('search-results-tray');
+    const target = document.getElementById('results-target');
+    
+    status.innerText = `Searching top matches for "${query}"...`;
+    tray.style.display = 'none';
+    target.innerHTML = '';
+
+    // Fetch the top 5 results list
+    fetch('/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query, type: type })
+        body: JSON.stringify({ query: query })
     })
     .then(response => response.json())
     .then(data => {
-        if(data.status === 'success') {
-            status.innerHTML = `🔥 Playing Stream: <span style="color:#FF0000; font-weight:bold;">${data.playing}</span>`;
+        if(data.status === 'success' && data.results.length > 0) {
+            // 1. Instantly fire off playback for the number 1 matching item by default
+            triggerPlayback(data.results[0].url, data.results[0].title);
+            
+            // 2. Build the tray list to display options 1 through 5
+            data.results.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'result-item';
+                row.onclick = () => triggerPlayback(item.url, item.title);
+                
+                row.innerHTML = `
+                    <span class="track-name"><strong>${index + 1}.</strong> ${item.title}</span>
+                    <span class="track-time">${item.duration}</span>
+                `;
+                target.appendChild(row);
+            });
+            tray.style.display = 'block';
         } else {
-            status.innerText = `❌ Error: ${data.message}`;
+            status.innerText = `❌ Error: ${data.message || 'No results found.'}`;
         }
     })
     .catch(err => { status.innerText = "❌ Connection to Pi server dropped."; });
 }
 
+function sendGenreCommand(genreName) {
+    document.getElementById('search-results-tray').style.display = 'none';
+    const status = document.getElementById('status-display');
+    status.innerText = `Routing live ${genreName} playlist context stream...`;
+    
+    fetch('/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: genreName, type: 'genre' })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if(data.status === 'success') {
+            status.innerHTML = `🔥 Playing Stream: <span style="color:#FF0000; font-weight:bold;">${genreName} Curated Mix</span>`;
+        } else {
+            status.innerText = `❌ Error: ${data.message}`;
+        }
+    });
+}
+
+function triggerPlayback(url, title) {
+    const status = document.getElementById('status-display');
+    status.innerHTML = `⏳ Buffering: <span style="color:#FF0000;">${title}</span>...`;
+
+    fetch('/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if(data.status === 'success') {
+            status.innerHTML = `🔥 Playing Stream: <span style="color:#FF0000; font-weight:bold;">${title}</span>`;
+        } else {
+            status.innerText = `❌ Playback error: ${data.message}`;
+        }
+    });
+}
+
 function sendStopCommand() {
     const status = document.getElementById('status-display');
     fetch('/stop', { method: 'POST' })
-    .then(() => { status.innerText = "⏹️ Audio stream stopped."; });
+    .then(() => { 
+        status.innerText = "⏹️ Audio stream stopped.";
+        document.getElementById('search-results-tray').style.display = 'none';
+    });
 }
 </script>
 
