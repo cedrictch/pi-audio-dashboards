@@ -1,0 +1,11 @@
+# Ignore python virtual environments inside any subfolder
+**/env/
+**/__pycache__/
+*.pyc
+
+# Ignore local secret configurations and access tokens
+**/.env
+**/.cache
+
+# Ignore system configuration leftovers
+.DS_Store

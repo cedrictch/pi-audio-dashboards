@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pi YouTube Audio Dashboard</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: #0f0f0f;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .dashboard-card {
+            background-color: #1f1f1f;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+        h2 { margin-bottom: 20px; color: #FF0000; display: flex; align-items: center; justify-content: center; gap: 8px;}
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #3f3f3f;
+            background-color: #2f2f2f;
+            color: white;
+            font-size: 16px;
+        }
+        button {
+            padding: 12px 20px;
+            border-radius: 8px;
+            border: none;
+            background-color: #FF0000;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #cc0000; }
+        .stop-btn {
+            background-color: #4f4f4f;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+        .stop-btn:hover { background-color: #6f6f6f; }
+        .genre-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .genre-btn {
+            background-color: #2f2f2f;
+            border: 1px solid #3f3f3f;
+            padding: 15px;
+            font-size: 15px;
+        }
+        .genre-btn:hover { background-color: #3f3f3f; }
+        #status-display {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #aaaaaa;
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-card">
+    <h2>🔴 Pi YouTube Streamer</h2>
+    
+    <div class="search-box">
+        <input type="text" id="manual-query" placeholder="Type artist, song, or search terms...">
+        <button onclick="sendPlayCommand()">Play</button>
+    </div>
+
+    <button class="stop-btn" onclick="sendStopCommand()">⏹️ Stop Playback</button>
+
+    <hr style="border-color: #2f2f2f; margin-bottom: 20px;">
+    
+    <div class="genre-grid">
+        <button class="genre-btn" onclick="sendGenreCommand('Afrobeats')">🎵 Afrobeats</button>
+        <button class="genre-btn" onclick="sendGenreCommand('Top 40')">📈 Top 40</button>
+        <button class="genre-btn" onclick="sendGenreCommand('RnB')">🎤 R&B</button>
+        <button class="genre-btn" onclick="sendGenreCommand('Hip Hop')">🔥 Hip Hop</button>
+    </div>
+
+    <div id="status-display">Ready to stream over Bluetooth...</div>
+</div>
+
+<script>
+function sendPlayCommand() {
+    const query = document.getElementById('manual-query').value;
+    if(!query) return alert("Please input a search term first!");
+    triggerPlayback(query, 'search');
+}
+
+function sendGenreCommand(genreName) {
+    triggerPlayback(genreName, 'genre');
+}
+
+function triggerPlayback(query, type) {
+    const status = document.getElementById('status-display');
+    status.innerText = `Crawling YouTube for "${query}"...`;
+    
+    fetch('/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query, type: type })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if(data.status === 'success') {
+            status.innerHTML = `🔥 Playing Stream: <span style="color:#FF0000; font-weight:bold;">${data.playing}</span>`;
+        } else {
+            status.innerText = `❌ Error: ${data.message}`;
+        }
+    })
+    .catch(err => { status.innerText = "❌ Connection to Pi server dropped."; });
+}
+
+function sendStopCommand() {
+    const status = document.getElementById('status-display');
+    fetch('/stop', { method: 'POST' })
+    .then(() => { status.innerText = "⏹️ Audio stream stopped."; });
+}
+</script>
+
+</body>
+</html>
